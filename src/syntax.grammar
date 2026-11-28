@@ -1,30 +1,548 @@
-@top Program { expression* }
+// A Lezer grammar for Cairo, the language of Starknet.
+//
+// The grammar started as a copy of @lezer/rust (MIT, by Marijn Haverbeke),
+// because Cairo's syntax follows Rust's. It keeps that grammar's node names
+// where Cairo has the same construct, drops what Cairo doesn't have
+// (lifetimes, references, raw strings, unsafe and async code, macro_rules),
+// and adds Cairo's own syntax: `impl Name of Trait`, `+Trait<T>` and
+// `impl Name: Trait<T>` in generic parameters, `@` snapshots, `ref`
+// parameters and arguments, short strings and literal suffixes such as `5_u8`.
 
-@skip { LineComment | whitespace }
+@precedence {
+  try
+  call
+  deref
+  macro
+  unary
+  mult @left
+  add @left
+  shift @left
+  bitAnd @left
+  bitXor @left
+  bitOr @left
+  compare @left
+  letChain
+  and @left
+  or @left
+  assign @right
+  else @right
+  range @left
+  return
+  typeArgs
+  block
+  scope
+  mut @cut
+  statement
+}
 
-expression {
-  literal
+@skip { whitespace | LineComment | BlockComment }
+
+@top SourceFile {
+  bom?
+  statement*
+}
+
+statement[@isGroup=Statement] {
+  declarationStatement |
+  AttributeItem |
+  ExpressionStatement {
+    Attribute* (
+      blockExpression !statement |
+      nonBlockExpression ";"
+    )
+  }
+}
+
+AttributeItem { Attribute+ declarationStatement }
+
+declarationStatement {
+  ConstItem {
+    Vis? kw<"const"> (BoundIdentifier | kw<"_">) ":" type ("=" expression)? ";"
+  } |
+  EmptyStatement { ";" } |
+  ModItem {
+    Vis? kw<"mod"> BoundIdentifier (";" | DeclarationList)
+  } |
+  StructItem {
+    Vis? kw<"struct"> TypeIdentifier TypeParamList? (FieldDeclarationList | ";")
+  } |
+  EnumItem {
+    Vis? kw<"enum"> TypeIdentifier TypeParamList?
+    EnumVariantList { "{" commaSep<Attribute* EnumVariant> "}" }
+  } |
+  TypeItem {
+    Vis? kw<"type"> TypeIdentifier TypeParamList? "=" type ";"
+  } |
+  AssociatedType {
+    kw<"type"> TypeIdentifier ";"
+  } |
+  AssociatedImpl {
+    kw<"impl"> TypeIdentifier ":" type ";"
+  } |
+  MacroDeclaration {
+    Vis? ckw<"macro"> BoundIdentifier BracedTokens
+  } |
+  FunctionItem {
+    Vis? functionModifier* kw<"fn">
+    BoundIdentifier TypeParamList? ParamList returnType? functionSuffix* (Block | ";")
+  } |
+  ImplItem {
+    Vis? kw<"impl"> TypeIdentifier TypeParamList? (
+      kw<"of"> type (DeclarationList | ";") |
+      "=" (type | GenericImplPath { typePath !scope "::" TypeArgList }) ";"
+    )
+  } |
+  TraitItem {
+    Vis? kw<"trait"> TypeIdentifier TypeParamList? (DeclarationList | ";")
+  } |
+  LetDeclaration {
+    kw<"let"> (!mut kw<"mut">)? pattern (":" type)? ("=" expression (kw<"else"> Block)?)? ";"
+  } |
+  UseDeclaration {
+    Vis? kw<"use"> useClause ";"
+  } |
+  ExternTypeItem {
+    Vis? kw<"extern"> kw<"type"> TypeIdentifier TypeParamList? ";"
+  }
+}
+
+functionModifier { kw<"const"> | kw<"extern"> }
+
+returnType { "->" type }
+
+functionSuffix { ckw<"nopanic"> | ImplicitsClause }
+
+ImplicitsClause { ckw<"implicits"> "(" commaSep<(BoundIdentifier ":")? type> ")" }
+
+delimitedTokenTree { ParenthesizedTokens | BracketedTokens | BracedTokens }
+
+tokenTree {
+  delimitedTokenTree |
+  String |
+  ShortString |
+  Integer |
+  tokenIdentifier |
+  ArithOp { "+" | "-" | "*" | "/" | "%" } |
+  BitOp { "<<" | ">>" | "&" | "|" | "^" } |
+  LogicOp { "||" | "&&" } |
+  UpdateOp | CompareOp |
+  "." | "," | ";" | ":" | "=" | "->" | "=>" | ".." | "..=" | "::" | "#" | "!" | "@" | "~" | "?" | "$"
+}
+
+ParenthesizedTokens { "(" tokenTree* ")" }
+BracketedTokens { "[" tokenTree* "]" }
+BracedTokens { "{" tokenTree* "}" }
+
+Attribute {
+  "#" "[" MetaItem "]"
+}
+
+MetaItem {
+  simplePath ("=" expression | delimitedTokenTree)?
+}
+
+DeclarationList {
+  "{" (declarationStatement | AttributeItem)* "}"
+}
+
+EnumVariant {
+  Identifier (":" type)?
+}
+
+FieldDeclarationList {
+  "{" commaSep<Attribute* FieldDeclaration> "}"
+}
+
+FieldDeclaration {
+  Vis? FieldIdentifier ":" type
+}
+
+// Generic parameters. Besides plain type names, Cairo writes `+Drop<T>` for an
+// impl that must exist, `-Copy<T>` for one that must not, `impl Name:
+// Trait<T>` for a named impl and `const N: usize` for a constant.
+typeParam[@inline] {
+  TypeIdentifier |
+  ConstrainedTypeParameter |
+  ImplParameter |
+  NegativeImplParameter |
+  NamedImplParameter |
+  ConstParameter
+}
+
+TypeParamList {
+  tpOpen (typeParam ("," typeParam?)*)? tpClose
+}
+
+ConstrainedTypeParameter { TypeIdentifier ":" type }
+
+ImplParameter { "+" type AssociatedItemConstraints? }
+
+// `+Iterator<I>[Item: T]` requires the impl's associated type `Item` to be T.
+AssociatedItemConstraints { "[" commaSep<TypeIdentifier ":" type> "]" }
+
+NegativeImplParameter { "-" type }
+
+NamedImplParameter { kw<"impl"> TypeIdentifier ":" type AssociatedItemConstraints? }
+
+ConstParameter { kw<"const"> BoundIdentifier ":" type }
+
+useClause {
+  pathIdent<BoundIdentifier> |
+  ScopedIdentifier { simplePathPrefix BoundIdentifier } |
+  UseAsClause { simplePath kw<"as"> (BoundIdentifier | kw<"_">) } |
+  UseList |
+  ScopedUseList { simplePathPrefix UseList } |
+  UseWildcard { simplePathPrefix? "*" }
+}
+
+UseList {
+  "{" commaSep<useClause> "}"
+}
+
+ParamList {
+  "(" commaSep<Attribute* Parameter> ")"
+}
+
+// A parameter such as `self: @T`, `ref self: T` or `mut x: u32`. The `ref`
+// and `mut` are read as part of the pattern.
+Parameter {
+  pattern ":" type
+}
+
+Vis {
+  kw<"pub"> (!call "(" (kw<"crate"> | kw<"super"> | kw<"self"> | kw<"in"> path) ")")?
+}
+
+type[@isGroup=Type] {
+  typePath |
+  GenericType |
+  SnapshotType { "@" type } |
+  TupleType { "(" commaSep1<type> ")" } |
+  UnitType { "(" ")" } |
+  ArrayType { "[" type (";" expression)? "]" } |
+  InferredType { kw<"_"> } |
+  AbstractType { kw<"impl"> type }
+}
+
+GenericType {
+  typePath !typeArgs TypeArgList
+}
+
+TypeArgList {
+  tpOpen commaSep1<type | TypeBinding | literal | ArithOp { "-" } Integer | Block> tpClose
+}
+
+TypeBinding {
+  TypeIdentifier "=" type
+}
+
+expression[@isGroup=Expression] { blockExpression | nonBlockExpression }
+
+nonBlockExpression {
+  UnaryExpression {
+    (ArithOp { "-" } | DerefOp { "*" } | LogicOp { "!" } | BitOp { "~" }) !unary expression
+  } |
+  SnapshotExpression { "@" !unary expression } |
+  TryExpression { expression !try "?" } |
+  BinaryExpression |
+  AssignmentExpression {
+    kw<"_"> !assign "=" expression |
+    expression !assign ("=" | UpdateOp) expression
+  } |
+  ReturnExpression { kw<"return"> (!return expression)? } |
+  RangeExpression { expression !range (".." | "..=") expression } |
+  CallExpression { expression !call ArgList } |
+  literal |
+  path |
+  FieldExpression |
+  GenericFunction { (path | FieldExpression) !scope "::" TypeArgList } |
+  BreakExpression { kw<"break"> (!return expression)? } |
+  ContinueExpression { kw<"continue"> } |
+  IndexExpression { expression !deref "[" expression "]" } |
+  ArrayExpression {
+    "[" (expression ";" expression | commaSep1<expression>)? "]"
+  } |
+  TupleExpression { "(" expression ("," expression?)+ ")" } |
+  MacroInvocation { macroInvocation } |
+  UnitExpression { "(" ")" } |
+  ClosureExpression { ClosureParamList (("->" type)? !statement Block | expression) } |
+  ParenthesizedExpression { "(" expression ")" } |
+  StructExpression { structName ~path ("::" TypeArgList)? FieldInitializerList }
+}
+
+FieldExpression { expression !deref "." (FieldIdentifier | Integer) }
+
+blockExpression {
+  Block |
+  IfExpression |
+  MatchExpression {
+    kw<"match"> expression MatchBlock { "{" (MatchArm<",">* MatchArm<","?>)? "}" }
+  } |
+  WhileExpression {
+    kw<"while"> cond Block
+  } |
+  LoopExpression {
+    kw<"loop"> Block
+  } |
+  ForExpression {
+    kw<"for"> pattern kw<"in"> expression Block
+  }
+}
+
+// Cairo's built-in macros, such as `array![1, 2]`, `println!("{}", x)` and
+// `assert!(x == 1, "message")`, all take expressions, so their arguments are
+// read as expressions.
+macroInvocation {
+  path !macro "!" MacroArgList
+}
+
+MacroArgList[@name=ArgList] {
+  "(" commaSep<expression> ")" |
+  "[" commaSep<expression> "]"
+}
+
+pathIdent<and> {
+  kw<"self"> |
+  kw<"super"> |
+  kw<"crate"> |
+  and
+}
+
+pathSegment {
+  pathIdent<ScopeIdentifier> ~path !scope "::" (TypeArgList "::")?
+}
+
+path {
+  pathIdent<Identifier> ~path |
+  ScopedIdentifier {
+    ("::" pathSegment* | pathSegment+) pathIdent<Identifier> ~path
+  }
+}
+
+typePathSegment {
+  pathIdent<ScopeIdentifier> ~path !scope "::" (TypeArgList "::")?
+}
+
+typePath {
+  TypeIdentifier ~path |
+  ScopedTypeIdentifier {
+    (
+      "::" typePathSegment* |
+      typePathSegment+ |
+      GenericType !scope "::"
+    )
+    pathIdent<TypeIdentifier> ~path
+  }
+}
+
+simplePathPrefix[@inline] {
+  "::" (pathIdent<ScopeIdentifier> ~path !scope "::")* |
+  (pathIdent<ScopeIdentifier> ~path !scope "::")+
+}
+
+simplePath {
+  pathIdent<Identifier> ~path |
+  ScopedIdentifier { simplePathPrefix pathIdent<Identifier> ~path }
+}
+
+structName {
+  pathIdent<TypeIdentifier> ~path |
+  ScopedTypeIdentifier {
+    ("::" pathSegment* | pathSegment+) pathIdent<TypeIdentifier> ~path
+  }
+}
+
+patternPath {
+  BoundIdentifier ~path |
+  SelfPattern { kw<"self"> ~path } |
+  ScopedIdentifier {
+    ("::" pathSegment* | pathSegment+) pathIdent<Identifier> ~path
+  }
+}
+
+BinaryExpression {
+  expression !add ArithOp { "+" | "-" } expression |
+  expression !mult ArithOp { "*" | "/" | "%" } expression |
+  expression !shift BitOp { "<<" | ">>" } expression |
+  expression !bitAnd BitOp { "&" } expression |
+  expression !bitXor BitOp { "^" } expression |
+  expression !bitOr BitOp { "|" } expression |
+  expression !compare CompareOp expression |
+  expression !and LogicOp { "&&" } expression |
+  expression !or LogicOp { "||" } expression
+}
+
+ArgList {
+  "(" commaSep<Attribute* (expression | RefArgument | NamedArgument | ShorthandArgument)> ")"
+}
+
+RefArgument { kw<"ref"> expression }
+
+// `f(name: value)`, Cairo's named arguments.
+NamedArgument { FieldIdentifier ":" expression }
+
+// `f(:name)` passes the variable `name` as the argument called `name`.
+ShorthandArgument { ":" Identifier }
+
+FieldInitializerList {
+  "{" commaSep<fieldInitializer> "}"
+}
+
+fieldInitializer {
+  ShorthandFieldInitializer { Identifier } |
+  FieldInitializer { FieldIdentifier ":" expression } |
+  BaseFieldInitializer { ".." expression }
+}
+
+IfExpression {
+  kw<"if"> cond Block (!else kw<"else"> (Block | IfExpression))?
+}
+
+cond {
+  LetChain |
+  expression |
+  LetDeclaration { kw<"let"> pattern "=" expression }
+}
+
+// `if let Some(x) = a && x > 2 { ... }`
+LetChain {
+  LetCondition (!letChain "&&" letChainOperand)+ |
+  expression !letChain "&&" LetCondition (!letChain "&&" letChainOperand)*
+}
+
+letChainOperand[@inline] { LetCondition | expression !letChain }
+
+LetCondition[@name=LetDeclaration] { kw<"let"> pattern "=" expression !letChain }
+
+Guard { kw<"if"> expression }
+
+MatchArm<after> {
+  pattern Guard?
+  "=>" (nonBlockExpression after | !block blockExpression ","?)
+}
+
+ClosureParamList[@name=ParamList] {
+  closureParamDelim commaSep<Parameter { (!mut kw<"mut">)? pattern (":" type)? }> closureParamDelim
+}
+
+Block {
+  "{"
+  statement*
+  ExpressionStatement { Attribute* expression }?
+  "}"
+}
+
+pattern[@isGroup=Pattern] {
+  LiteralPattern { literalPattern } |
+  patternPath |
+  TuplePattern { (structName ("::" TypeArgList)?)? "(" commaSep<pattern> ")" } |
+  StructPattern {
+    structName
+    FieldPatternList { "{" commaSep<FieldPattern | ".."> "}" }
+  } |
+  RefPattern { kw<"ref"> !unary pattern } |
+  SlicePattern { "[" commaSep<pattern> "]" } |
+  ".." |
+  MutPattern { kw<"mut"> !unary pattern } |
+  RangePattern {
+    (literalPattern | path) (".." | "..=") (literalPattern | path)
+  } |
+  OrPattern { pattern !or "|" pattern } |
+  kw<"_">
+}
+
+FieldPattern {
+  kw<"ref">? (!mut kw<"mut">)? (BoundIdentifier | FieldIdentifier ":" pattern)
 }
 
 literal {
-  BooleanLiteral |
-  IntegerLiteral |  
-  FloatingPointLiteral
+  String |
+  ShortString |
+  boolean |
+  Integer
 }
 
+literalPattern {
+  literal |
+  ArithOp { "-" } Integer
+}
+
+boolean { @specialize[@name=Boolean]<identifier, "true" | "false"> }
+
+@skip {} {
+  BlockComment[isolate] { "/*" (BlockComment | blockCommentContent)* blockCommentEnd }
+
+  String[isolate] { stringStart (Escape | stringContent)* stringEnd }
+}
+
+Identifier { identifier }
+
+TypeIdentifier { identifier }
+
+FieldIdentifier { identifier }
+
+ScopeIdentifier { identifier }
+
+BoundIdentifier { identifier }
+
+kw<term> { @specialize[@name={term}]<identifier, term> }
+
+ckw<term> { @extend[@name={term}]<identifier, term> }
+
+commaSep<expr> { commaSep1<expr>? }
+
+commaSep1<expr> { expr ("," expr?)* }
+
+@external tokens closureParam from "./tokens" { closureParamDelim[@name="|"] }
+
+@external tokens tpDelim from "./tokens" { tpOpen[@name="<"], tpClose[@name=">"] }
+
 @tokens {
-  whitespace { @whitespace+ }  
-  digit { @digit }
+  whitespace { $[\t-\r \u{0085}\u{200e}\u{200f}\u{2028}\u{2029}] }
 
-  IntegerLiteral { digit+ }
+  bom { "\u{feff}" }
 
-  FloatingPointLiteral { digit+ "." digit+ }
+  UpdateOp { ($[+\-*/%^&|] | "<<" | ">>") "=" }
 
-  BooleanLiteral { "true" | "false" }
+  CompareOp { $[<>] "="? | $[!=] "=" }
 
-  @precedence { FloatingPointLiteral, IntegerLiteral }
+  // Cairo has no floats. A number can carry a type suffix, as in `5_u8` or
+  // `0x10_u128`.
+  Integer { $[0-9] $[0-9a-zA-Z_]* }
 
-  LineComment { "//" ![\n]* }
+  hex { $[0-9a-fA-F] }
+  Escape { "\\" (![xu] | "u" hex hex hex hex | "u{" hex+ "}" | "x" hex hex) }
+
+  // A short string is a felt252 made of up to 31 ASCII characters, such as
+  // 'hello'. It can carry a type suffix too, as in 'a'_u8.
+  ShortString { "'" (Escape | ![\\'\n])* "'" ("_" $[a-z0-9]+)? }
+
+  LineComment[isolate] { "//" ![\n]* }
+
+  @precedence { LineComment, "/" }
+
+  blockCommentContent { ![*/] blockCommentContent? | "*" blockCommentStar | "/" blockCommentSlash }
+  blockCommentStar { ![/*] blockCommentContent | "*" blockCommentStar }
+  blockCommentSlash { ![/*] blockCommentContent | "/" blockCommentSlash }
+
+  blockCommentEnd { ![*/] blockCommentEnd | "*" blockCommentEndStar | "/" blockCommentEndSlash }
+  blockCommentEndStar { "/" | ![/*] blockCommentEnd | "*" blockCommentEndStar }
+  blockCommentEndSlash { ![/*] blockCommentEnd | "/" blockCommentEndSlash }
+
+  @precedence { blockCommentEnd, blockCommentContent }
+
+  stringStart { '"' }
+  stringContent { !["\\\n]* "\n" | !["\\\n]+ }
+  stringEnd { '"' }
+
+  identBase { $[a-zA-Z_] $[a-zA-Z0-9_]* }
+  identifier { identBase }
+  tokenIdentifier[@name=Identifier] { identBase }
+
+  "[" "]" "{" "}" "(" ")"
+  ";" ":" "::" ","
+  "=" "->" "=>" ".." "..="
+  "@" "!" "#"
 }
 
 @detectDelim
