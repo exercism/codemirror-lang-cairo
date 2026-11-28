@@ -71,6 +71,8 @@ test("core paths are offered", async () => {
   await offers("use core::num::traits::‸", "Zero", "Pow", "Sqrt");
   await offers("use core::fmt::{Display, ‸", "Formatter", "Error");
   await offers("fn f() { core::cmp::‸ }", "min", "max");
+  await offers("use core::ar‸", "array");
+  await offers("use core::array::Arr‸", "ArrayTrait");
 });
 
 test("common methods are offered after a dot", async () => {
@@ -97,6 +99,11 @@ test("parameters and local variables are offered in scope only", async () => {
   await withholds("fn f() { match x { Option::Some(inner) => 0, Option::None => inn‸ } }", "inner");
   await offers("fn f() { while let Option::Some(head) = s.pop_front() { hea‸ } }", "head");
   await offers("fn f<Elem, +Drop<Elem>>(x: El‸) {}", "Elem");
+});
+
+test("names are offered inside macro arguments", async () => {
+  await offers("fn double(x: u32) -> u32 { x * 2 }\nfn g() { assert_eq!(dou‸ }", "double");
+  await offers("fn g(limit: u32) { let xs = array![lim‸] }", "limit");
 });
 
 test("self is offered in methods", async () => {
