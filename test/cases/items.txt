@@ -1,0 +1,112 @@
+# Functions with snapshots and ref parameters
+
+pub fn response(input: @ByteArray) -> ByteArray {
+    "Fine."
+}
+fn push(ref arr: Array<u32>, mut value: u32) {
+    arr.append(value);
+}
+
+==>
+
+SourceFile(FunctionItem(Vis(pub),fn,BoundIdentifier,ParamList("(",Parameter(BoundIdentifier,":",SnapshotType("@",TypeIdentifier)),")"),"->",TypeIdentifier,Block("{",ExpressionStatement(String),"}")),FunctionItem(fn,BoundIdentifier,ParamList("(",Parameter(RefPattern(ref,BoundIdentifier),":",GenericType(TypeIdentifier,TypeArgList("<",TypeIdentifier,">"))),",",Parameter(MutPattern(mut,BoundIdentifier),":",TypeIdentifier),")"),Block("{",ExpressionStatement(CallExpression(FieldExpression(Identifier,FieldIdentifier),ArgList("(",Identifier,")")),";"),"}")))
+
+# Structs and enums
+
+#[derive(Drop, Copy, PartialEq, Debug)]
+pub struct Clock {
+    pub hour: u8,
+    minute: u8,
+}
+#[derive(Drop)]
+enum Shape {
+    #[default]
+    Point,
+    Circle: u32,
+    Rect: (u32, u32),
+}
+
+==>
+
+SourceFile(AttributeItem(Attribute("#","[",MetaItem(Identifier,ParenthesizedTokens("(",Identifier,",",Identifier,",",Identifier,",",Identifier,")")),"]"),StructItem(Vis(pub),struct,TypeIdentifier,FieldDeclarationList("{",FieldDeclaration(Vis(pub),FieldIdentifier,":",TypeIdentifier),",",FieldDeclaration(FieldIdentifier,":",TypeIdentifier),",","}"))),AttributeItem(Attribute("#","[",MetaItem(Identifier,ParenthesizedTokens("(",Identifier,")")),"]"),EnumItem(enum,TypeIdentifier,EnumVariantList("{",Attribute("#","[",MetaItem(Identifier),"]"),EnumVariant(Identifier),",",EnumVariant(Identifier,":",TypeIdentifier),",",EnumVariant(Identifier,":",TupleType("(",TypeIdentifier,",",TypeIdentifier,")")),",","}"))))
+
+# Traits and impls
+
+pub trait PlayerTrait {
+    fn revive(self: @Player) -> Option<Player>;
+    fn cast_spell(ref self: Player, mana_cost: u32) -> u32;
+}
+impl PlayerImpl of PlayerTrait {
+    fn revive(self: @Player) -> Option<Player> {
+        Option::None
+    }
+    fn cast_spell(ref self: Player, mana_cost: u32) -> u32 {
+        0
+    }
+}
+
+==>
+
+SourceFile(TraitItem(Vis(pub),trait,TypeIdentifier,DeclarationList("{",FunctionItem(fn,BoundIdentifier,ParamList("(",Parameter(SelfPattern(self),":",SnapshotType("@",TypeIdentifier)),")"),"->",GenericType(TypeIdentifier,TypeArgList("<",TypeIdentifier,">")),";"),FunctionItem(fn,BoundIdentifier,ParamList("(",Parameter(RefPattern(ref,SelfPattern(self)),":",TypeIdentifier),",",Parameter(BoundIdentifier,":",TypeIdentifier),")"),"->",TypeIdentifier,";"),"}")),ImplItem(impl,TypeIdentifier,of,ImplementedTrait(TypeIdentifier),DeclarationList("{",FunctionItem(fn,BoundIdentifier,ParamList("(",Parameter(SelfPattern(self),":",SnapshotType("@",TypeIdentifier)),")"),"->",GenericType(TypeIdentifier,TypeArgList("<",TypeIdentifier,">")),Block("{",ExpressionStatement(ScopedIdentifier(ScopeIdentifier,"::",Identifier)),"}")),FunctionItem(fn,BoundIdentifier,ParamList("(",Parameter(RefPattern(ref,SelfPattern(self)),":",TypeIdentifier),",",Parameter(BoundIdentifier,":",TypeIdentifier),")"),"->",TypeIdentifier,Block("{",ExpressionStatement(Integer),"}")),"}")))
+
+# Generated traits and generic impls
+
+#[generate_trait]
+pub impl StackImpl<T, +Drop<T>, -Copy<T>, impl TClone: Clone<T>> of StackTrait<T> {
+    fn new() -> Stack<T> {
+        Stack { items: array![] }
+    }
+}
+impl U32IntoRoman of Into<u32, Roman> {
+    fn into(self: u32) -> Roman {
+        Roman { value: self }
+    }
+}
+impl U32Set = CustomSetImpl::<u32>;
+
+==>
+
+SourceFile(AttributeItem(Attribute("#","[",MetaItem(Identifier),"]"),ImplItem(Vis(pub),impl,TypeIdentifier,TypeParamList("<",TypeIdentifier,",",ImplParameter(GenericType(TypeIdentifier,TypeArgList("<",TypeIdentifier,">"))),",",NegativeImplParameter(GenericType(TypeIdentifier,TypeArgList("<",TypeIdentifier,">"))),",",NamedImplParameter(impl,TypeIdentifier,":",GenericType(TypeIdentifier,TypeArgList("<",TypeIdentifier,">"))),">"),of,ImplementedTrait(GenericType(TypeIdentifier,TypeArgList("<",TypeIdentifier,">"))),DeclarationList("{",FunctionItem(fn,BoundIdentifier,ParamList("(",")"),"->",GenericType(TypeIdentifier,TypeArgList("<",TypeIdentifier,">")),Block("{",ExpressionStatement(StructExpression(TypeIdentifier,FieldInitializerList("{",FieldInitializer(FieldIdentifier,":",MacroInvocation(Identifier,"!",ArgList("[","]"))),"}"))),"}")),"}"))),ImplItem(impl,TypeIdentifier,of,ImplementedTrait(GenericType(TypeIdentifier,TypeArgList("<",TypeIdentifier,",",TypeIdentifier,">"))),DeclarationList("{",FunctionItem(fn,BoundIdentifier,ParamList("(",Parameter(SelfPattern(self),":",TypeIdentifier),")"),"->",TypeIdentifier,Block("{",ExpressionStatement(StructExpression(TypeIdentifier,FieldInitializerList("{",FieldInitializer(FieldIdentifier,":",self),"}"))),"}")),"}")),ImplItem(impl,TypeIdentifier,"=",GenericImplPath(TypeIdentifier,"::",TypeArgList("<",TypeIdentifier,">")),";"))
+
+# Modules, uses and constants
+
+use core::dict::{Felt252Dict, Felt252DictTrait};
+use core::fmt::{Display, Formatter, Error};
+use super::*;
+const MAX: u32 = 1_000;
+pub type Grid = Array<Array<u8>>;
+#[cfg(test)]
+mod tests {
+    use super::response;
+    #[test]
+    #[should_panic(expected: ('Invalid',))]
+    fn it_works() {}
+}
+
+==>
+
+SourceFile(UseDeclaration(use,ScopedUseList(ScopeIdentifier,"::",ScopeIdentifier,"::",UseList("{",BoundIdentifier,",",BoundIdentifier,"}")),";"),UseDeclaration(use,ScopedUseList(ScopeIdentifier,"::",ScopeIdentifier,"::",UseList("{",BoundIdentifier,",",BoundIdentifier,",",BoundIdentifier,"}")),";"),UseDeclaration(use,UseWildcard(super,"::"),";"),ConstItem(const,BoundIdentifier,":",TypeIdentifier,"=",Integer,";"),TypeItem(Vis(pub),type,TypeIdentifier,"=",GenericType(TypeIdentifier,TypeArgList("<",GenericType(TypeIdentifier,TypeArgList("<",TypeIdentifier,">")),">")),";"),AttributeItem(Attribute("#","[",MetaItem(Identifier,ParenthesizedTokens("(",Identifier,")")),"]"),ModItem(mod,BoundIdentifier,DeclarationList("{",UseDeclaration(use,ScopedIdentifier(super,"::",BoundIdentifier),";"),AttributeItem(Attribute("#","[",MetaItem(Identifier),"]"),Attribute("#","[",MetaItem(Identifier,ParenthesizedTokens("(",Identifier,":",ParenthesizedTokens("(",ShortString,",",")"),")")),"]"),FunctionItem(fn,BoundIdentifier,ParamList("(",")"),Block("{","}"))),"}"))))
+
+# Associated types and item constraints
+
+trait Container<T> {
+    type Item;
+    const SIZE: usize;
+    impl Iter: Iterator<T>;
+    fn first(self: @T) -> Self::Item;
+}
+fn sum<I, +Iterator<I>[Item: u32], +Destruct<I>>(iter: I) -> u32 nopanic {
+    0
+}
+
+==>
+
+SourceFile(TraitItem(trait,TypeIdentifier,TypeParamList("<",TypeIdentifier,">"),DeclarationList("{",AssociatedType(type,TypeIdentifier,";"),ConstItem(const,BoundIdentifier,":",TypeIdentifier,";"),AssociatedImpl(impl,TypeIdentifier,":",GenericType(TypeIdentifier,TypeArgList("<",TypeIdentifier,">")),";"),FunctionItem(fn,BoundIdentifier,ParamList("(",Parameter(SelfPattern(self),":",SnapshotType("@",TypeIdentifier)),")"),"->",ScopedTypeIdentifier(ScopeIdentifier,"::",TypeIdentifier),";"),"}")),FunctionItem(fn,BoundIdentifier,TypeParamList("<",TypeIdentifier,",",ImplParameter(GenericType(TypeIdentifier,TypeArgList("<",TypeIdentifier,">")),AssociatedItemConstraints("[",TypeIdentifier,":",TypeIdentifier,"]")),",",ImplParameter(GenericType(TypeIdentifier,TypeArgList("<",TypeIdentifier,">"))),">"),ParamList("(",Parameter(BoundIdentifier,":",TypeIdentifier),")"),"->",TypeIdentifier,nopanic,Block("{",ExpressionStatement(Integer),"}")))
+
+# Short traits
+
+pub trait Copy<T>;
+
+==>
+
+SourceFile(TraitItem(Vis(pub),trait,TypeIdentifier,TypeParamList("<",TypeIdentifier,">"),";"))

@@ -8,31 +8,45 @@
   <body>
     <div id="editor"></div>
     <script type="module">
-            import { EditorView, basicSetup } from "codemirror";
-            import { cairo } from "./src/index.ts";
+      import { EditorView, basicSetup } from "codemirror";
+      import { indentUnit } from "@codemirror/language";
+      import { cairo } from "./src/index.ts";
 
-            const doc = `
-      # Booleans
+      const doc = `use core::dict::Felt252Dict;
 
-      true
-      false
+#[derive(Drop, Copy, PartialEq, Debug)]
+pub struct Player {
+    pub health: u32,
+    pub mana: Option<u32>,
+}
 
-      # Integers
+#[generate_trait]
+pub impl PlayerImpl of PlayerTrait {
+    fn cast_spell(ref self: Player, cost: u32) -> u32 {
+        match self.mana {
+            Option::Some(mana) => {
+                self.mana = Option::Some(mana - cost);
+                cost * 2
+            },
+            Option::None => 0,
+        }
+    }
+}
 
-      5
-      1000
+pub fn total(numbers: @Array<u32>) -> u32 {
+    let mut sum = 0;
+    for n in numbers.span() {
+        sum += *n;
+    }
+    sum
+}
+`;
 
-      # Floating-point numbers
-
-      3.2
-      1.134123
-      `
-
-            new EditorView({
-              doc: doc,
-              extensions: [basicSetup, cairo()],
-              parent: document.querySelector("#editor"),
-            });
+      new EditorView({
+        doc,
+        extensions: [basicSetup, cairo(), indentUnit.of("    ")],
+        parent: document.querySelector("#editor"),
+      });
     </script>
   </body>
 </html>

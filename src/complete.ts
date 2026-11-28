@@ -309,8 +309,8 @@ function typeName(doc: Text, type: SyntaxNode | null): string {
 // and the name of the trait it implements.
 function implOwners(doc: Text, impl: SyntaxNode): string[] {
   const owners = [name(doc, impl.getChild("TypeIdentifier"))];
-  const of = impl.getChild("of");
-  if (of) owners.push(typeName(doc, of.nextSibling));
+  const trait = impl.getChild("ImplementedTrait");
+  if (trait) owners.push(typeName(doc, trait.firstChild));
   return owners.filter((o) => o);
 }
 
@@ -414,13 +414,17 @@ function isDefinitionName(node: SyntaxNode) {
 const Identifier = /^[\w\xa1-￿]*$/;
 
 // Describe what comes before the word being typed: a `.` (member access), a
-// `name::` path, or nothing.
+// `name::` path, or nothing. Generic arguments, as in `ArrayTrait::<u32>::`,
+// are left out of the path. In a use list such as `use core::fmt::{Display, `,
+// the path is the one before the brace.
 function prefixOf(context: CompletionContext, wordFrom: number) {
-  const before = context.state.sliceDoc(Math.max(0, wordFrom - 200), wordFrom);
+  const before = context.state
+    .sliceDoc(Math.max(0, wordFrom - 200), wordFrom)
+    .replace(/(::)?\s*<[^<>;{}()]*>(?=\s*::)/g, "");
   if (/(^|[^.])\.\s*$/.test(before)) return { kind: "member" as const, path: "" };
-  const path = /((?:\w+\s*(?:<[^<>;{}]*>\s*)?::\s*)+)$/.exec(before);
-  if (path) {
-    const segments = path[1].replace(/<[^<>;{}]*>/g, "").split("::").map((s) => s.trim()).filter((s) => s);
+  const path = /((?:\w+\s*::\s*)+)(\{[\w\s,]*)?$/.exec(before);
+  if (path && (!path[2] || /[{,]\s*$/.test(path[2]))) {
+    const segments = path[1].split("::").map((s) => s.trim()).filter((s) => s);
     return { kind: "path" as const, path: segments.join("::") };
   }
   if (/::\s*$/.test(before)) return { kind: "path" as const, path: "" };
