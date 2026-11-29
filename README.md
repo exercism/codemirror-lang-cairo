@@ -5,7 +5,7 @@
 This package gives CodeMirror 6 a Lezer grammar for Cairo, the language of Starknet, with highlighting, indentation, folding and autocomplete.
 Exercism's in-browser editor uses it for the Cairo track.
 
-⚠️ To ensure that the package can be integrated on the Exercism website, don't change the packages' versions:
+To keep the package working on the Exercism website, don't change the versions of these packages:
 
 ```json
 "@codemirror/language": "^6.10.1",
@@ -60,7 +60,7 @@ The completion offers:
 It offers nothing inside strings, short strings and comments, or where a new name is being declared.
 
 `src/corelib.ts` lists the names in the core library.
-It was generated from the `corelib/src` folder of https://github.com/starkware-libs/cairo, and holds names only.
+The file was generated from the `corelib/src` folder of https://github.com/starkware-libs/cairo. It holds names only.
 
 ## Credits
 
