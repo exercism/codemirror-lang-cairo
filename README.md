@@ -93,9 +93,11 @@ The grammar tests in `test/cases` use the built parser, because the grammar need
 ## Building
 
 Run `bun run prepare` to build the package into `dist/`.
-`bun install` also runs it.
+`bun install` runs the same command, so a fresh install also builds the package.
 
 ## Publishing
 
-To publish a new version, change `version` in `package.json` and push a tag such as `v1.0.0` that matches it.
-The Publish workflow then builds and tests the package and publishes it to npm.
+To publish a new version, set `version` in `package.json` and commit it.
+Then push a tag made of `v` followed by that version, for example `v1.0.0`.
+The tag starts the Publish workflow, which builds and tests the package and publishes it to npm.
+If the tag differs from `version`, the workflow stops before it publishes.
