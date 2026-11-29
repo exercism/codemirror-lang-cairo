@@ -90,6 +90,12 @@ Run `bun run test`.
 It builds the package and then runs the tests in `test/`.
 The grammar tests in `test/cases` use the built parser, because the grammar needs the tokenizers in `src/tokens.ts`.
 
+## Building
+
+Run `bun run prepare` to build the package into `dist/`.
+`bun install` also runs it.
+
 ## Publishing
 
-Run `bun publish` to publish the package to npm.
+To publish a new version, change `version` in `package.json` and push a tag such as `v1.0.0` that matches it.
+The Publish workflow then builds and tests the package and publishes it to npm.
