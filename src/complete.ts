@@ -8,12 +8,12 @@ import {
   CompletionContext,
   CompletionResult,
   CompletionSource,
-  completeFromList,
   snippetCompletion as snip,
 } from "@codemirror/autocomplete";
 import { Text } from "@codemirror/state";
 import { snippets } from "./snippets";
 import { coreModules, coreTraits } from "./corelib";
+import { completeWords } from "./complete-words";
 
 const kw =
   (type: string, detail?: string) =>
@@ -487,7 +487,7 @@ export const localCompletionSource: CompletionSource = (context): CompletionResu
   return { from, options: dedupe(options), validFor: Identifier };
 };
 
-const fromList = completeFromList((snippets as Completion[]).concat(builtins, macros));
+const fromList = completeWords((snippets as Completion[]).concat(builtins, macros));
 
 /// Completion source for Cairo's keywords, prelude names, built-in macros and
 /// snippets. It stays quiet inside strings and comments, after `.` and in
